@@ -67,23 +67,23 @@
     <section id="output" class="result" aria-live="polite"></section>
   </section>
 
+
   <section class="panel">
-    <div class="eyebrow">03 / Local motion comic studio</div>
-    <h2>Turn scenes into a video</h2>
-    <p class="muted">Everything in this studio runs in your browser. Add up to five images from your phone, then render a vertical motion-comic video with camera movement and scene captions. Your images are not uploaded to a server.</p>
-    <label for="comic-images">Choose up to 5 images from your phone</label>
-    <input id="comic-images" type="file" accept="image/*" multiple>
-    <div class="grid">
-      <div><label for="comic-format">Video format</label><select id="comic-format"><option value="portrait">9:16 · TikTok / Reels</option><option value="landscape">16:9 · YouTube</option></select></div>
-      <div><label for="comic-duration">Seconds per scene</label><select id="comic-duration"><option value="3">3 seconds</option><option value="4" selected>4 seconds</option><option value="5">5 seconds</option><option value="6">6 seconds</option></select></div>
-    </div>
-    <div class="actions">
-      <button id="comic-preview" type="button" class="secondary">Preview motion</button>
-      <button id="comic-render" type="button">Render video on this phone</button>
-    </div>
-    <canvas id="comic-canvas" width="720" height="1280" style="display:block;width:100%;max-width:360px;margin:18px auto 0;border-radius:14px;background:#09090d"></canvas>
-    <p id="comic-status" class="muted" aria-live="polite">Generate a storyboard above, then add images to bring its scenes to life.</p>
-    <a id="comic-download" hidden download="toonforge-motion-comic.webm" style="color:#d4bdff;font-weight:700">Download your video (WebM)</a>
+    <div class="eyebrow">03 / Seedance video studio</div>
+    <h2>Generate your anime video</h2>
+    <p class="muted">Video generation runs in the Seedance cloud. Your BytePlus API key stays on the server and is never sent to the browser.</p>
+    <form id="seedance-form">
+      <label for="seedance-prompt">Video prompt</label>
+      <textarea id="seedance-prompt" minlength="10" maxlength="4000" required placeholder="Describe the action, character appearance, camera movement, atmosphere and shot transitions..."></textarea>
+      <div class="actions"><button id="use-storyboard" class="secondary" type="button">Use generated storyboard</button></div>
+      <div class="grid">
+        <div><label for="seedance-duration">Duration</label><select id="seedance-duration"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
+        <div><label for="seedance-ratio">Aspect ratio</label><select id="seedance-ratio"><option value="9:16">9:16 · TikTok</option><option value="16:9">16:9 · YouTube</option><option value="1:1">1:1 · Square</option><option value="3:4">3:4</option><option value="4:3">4:3</option><option value="21:9">21:9 · Cinematic</option></select></div>
+      </div>
+      <div class="choice"><input id="seedance-audio" type="checkbox" checked><label for="seedance-audio">Generate synchronized audio</label></div>
+      <button id="seedance-submit" type="submit">Generate with Seedance</button>
+    </form>
+    <div id="seedance-output" class="result" aria-live="polite"></div>
   </section>
 
 </main>
@@ -128,6 +128,43 @@ storyForm.addEventListener('submit',async event=>{
   finally{storyButton.disabled=false;storyButton.textContent='Generate storyboard'}
 });
 loadCharacters();
+
+const seedanceForm=$('#seedance-form'),seedanceOutput=$('#seedance-output'),seedanceButton=$('#seedance-submit');
+$('#use-storyboard').addEventListener('click',()=>{
+  if(!comicStoryboard){seedanceOutput.innerHTML='<p class="error">Generate a storyboard first.</p>';return;}
+  const parts=comicStoryboard.scenes.map(scene=>'Scene '+scene.number+' ('+scene.duration_seconds+'s): '+scene.visual+' Narration: '+scene.narration).join('\n\n');
+  const cast=(comicStoryboard.characters||[]).map(character=>'Character reference: '+character.visual_prompt).join('\n');
+  $('#seedance-prompt').value='Create a coherent anime short with clear cause-and-effect action, consistent character designs, cinematic camera movement and purposeful shot transitions. '+cast+'\n\n'+parts;
+  seedanceOutput.innerHTML='<p class="success">Storyboard copied into the Seedance prompt. Review it before generating.</p>';
+});
+seedanceForm.addEventListener('submit',async event=>{
+  event.preventDefault();seedanceButton.disabled=true;seedanceButton.textContent='Submitting to Seedance...';
+  seedanceOutput.innerHTML='<p class="muted">Submitting your video request to BytePlus ModelArk...</p>';
+  try{
+    const response=await fetch('/api/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      prompt:$('#seedance-prompt').value.trim(),duration:Number($('#seedance-duration').value),ratio:$('#seedance-ratio').value,generate_audio:$('#seedance-audio').checked
+    })});
+    const job=await response.json();if(!response.ok)throw new Error(job.detail||'Could not submit video job.');
+    seedanceOutput.innerHTML='<p class="success">Seedance job submitted. ID: '+escapeHtml(job.task_id)+'</p><p class="muted">Waiting for the video to render...</p>';
+    let finished=false;
+    for(let attempt=0;attempt<120;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,5000));
+      const check=await fetch('/api/videos/'+encodeURIComponent(job.task_id));const status=await check.json();
+      if(!check.ok)throw new Error(status.detail||'Could not check Seedance job.');
+      const state=String(status.status||'').toLowerCase();
+      if(['succeeded','success','completed'].includes(state)&&status.video_url){
+        finished=true;
+        seedanceOutput.innerHTML='<p class="success">Your Seedance video is ready.</p><video controls playsinline style="width:100%;border-radius:14px;background:#000" src="'+escapeHtml(status.video_url)+'"></video><p><a style="color:#d4bdff;font-weight:700" href="'+escapeHtml(status.video_url)+'" target="_blank" rel="noopener">Open / download video</a></p><p class="muted">'+escapeHtml(status.duration||'')+' seconds · '+escapeHtml(status.resolution||'')+' · '+escapeHtml(status.ratio||'')+'</p>';
+        break;
+      }
+      if(['failed','failure','cancelled','canceled'].includes(state))throw new Error(status.error||'Seedance generation failed. Check your BytePlus account and model access.');
+      seedanceOutput.innerHTML='<p class="muted">Seedance status: '+escapeHtml(status.status||'processing')+'. Checking again in 5 seconds...</p>';
+    }
+    if(!finished)seedanceOutput.innerHTML+='<p class="muted">The job is still processing. Keep the task ID: '+escapeHtml(job.task_id)+'. You can check again later.</p>';
+  }catch(error){seedanceOutput.innerHTML='<p class="error">'+escapeHtml(error.message)+'</p>'}
+  finally{seedanceButton.disabled=false;seedanceButton.textContent='Generate with Seedance'}
+});
+
 
 const comicCanvas=$('#comic-canvas'),comicCtx=comicCanvas.getContext('2d');
 const comicStatus=$('#comic-status'),comicFiles=$('#comic-images');
