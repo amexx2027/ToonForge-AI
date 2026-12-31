@@ -121,7 +121,7 @@ storyForm.addEventListener('submit',async event=>{
   const character_ids=[...document.querySelectorAll('input[name="assigned-character"]:checked')].map(input=>input.value);
   try{
     const response=await fetch('/api/storyboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:$('#prompt').value,style:$('#style').value,language:'en',character_ids})});
-    const data=await response.json();if(!response.ok)throw new Error(data.detail||'Could not generate storyboard.');
+    const data=await response.json();if(!response.ok)throw new Error(data.detail||'Could not generate storyboard.');comicStoryboard=data;
     const cast=data.characters.length?'<p><b>Assigned cast:</b> '+data.characters.map(character=>escapeHtml(character.name)).join(', ')+'</p>':'<p class="muted">No saved characters assigned.</p>';
     output.innerHTML='<div class="eyebrow">Storyboard preview · '+escapeHtml(data.format)+' · '+data.total_duration_seconds+' seconds</div><h2>'+escapeHtml(data.title)+'</h2>'+cast+data.scenes.map(scene=>'<article class="scene"><span class="tag">SCENE '+scene.number+' · '+scene.duration_seconds+'s</span><h3>'+escapeHtml(scene.title)+'</h3><p><b>Visual:</b> '+escapeHtml(scene.visual)+'</p><p><b>Voice:</b> '+escapeHtml(scene.narration)+'</p><p><b>Sound:</b> '+escapeHtml(scene.sound)+'</p><p><b>Character references:</b> '+(scene.characters.length?scene.characters.map(character=>escapeHtml(character.name)).join(', '):'None')+'</p></article>').join('')+'<p class="muted">'+escapeHtml(data.note)+'</p>';
   }catch(error){output.innerHTML='<p class="error">'+escapeHtml(error.message)+'</p>'}
