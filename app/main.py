@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from app.characters import create_character, delete_character, get_character, list_characters, update_character
 from app.story import build_storyboard
+from app.horde import HordeError, generation_status, start_generation
+
 
 ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI(title="ToonForge-AI", version="0.3.0", description="A starter workspace for short-form animated stories.")
@@ -85,3 +87,40 @@ def remove_character(character_id: str):
     if not delete_character(character_id):
         raise HTTPException(status_code=404, detail="Character not found.")
     return Response(status_code=204)
+
+
+
+class ImageRequest(BaseModel):
+    prompt: str = Field(min_length=5, max_length=1500)
+    width: int = Field(default=512, ge=256, le=1024)
+    height: int = Field(default=512, ge=256, le=1024)
+
+
+@app.post("/api/images")
+def create_image(request: ImageRequest):
+    try:
+        result = start_generation(request.prompt, request.width, request.height)
+        return {"job_id": result["id"], "message": "Image job queued on AI Horde.", "queue_position": result.get("queue_position")}
+    except (HordeError, KeyError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/images/{job_id}")
+def check_image(job_id: str):
+    try:
+        result = generation_status(job_id)
+        generations = result.get("generations", [])
+        images = [
+            {"id": item.get("id"), "image": item.get("img"), "seed": item.get("seed")}
+            for item in generations if item.get("img")
+        ]
+        return {
+            "done": bool(result.get("done")),
+            "faulted": bool(result.get("faulted")),
+            "processing": bool(result.get("processing")),
+            "queue_position": result.get("queue_position"),
+            "wait_time": result.get("wait_time"),
+            "images": images,
+        }
+    except HordeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
