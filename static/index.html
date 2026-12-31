@@ -52,23 +52,7 @@
 
 
   <section class="panel">
-    <div class="eyebrow">02 / AI image lab</div>
-    <h2>Generate an image</h2>
-    <p class="muted">Uses the community-powered AI Horde queue. Free generation can take a while when workers are busy.</p>
-    <form id="image-form">
-      <label for="image-prompt">Image prompt</label>
-      <textarea id="image-prompt" minlength="5" maxlength="1500" required placeholder="A cinematic anime hero standing in a rain-soaked alley, dramatic lighting, detailed background"></textarea>
-      <div class="grid">
-        <div><label for="image-width">Width</label><select id="image-width"><option value="512">512 px</option><option value="768">768 px</option></select></div>
-        <div><label for="image-height">Height</label><select id="image-height"><option value="512">512 px</option><option value="768">768 px</option></select></div>
-      </div>
-      <button id="image-submit" type="submit">Generate free image</button>
-    </form>
-    <div id="image-output" class="result" aria-live="polite"></div>
-  </section>
-
-  <section class="panel">
-    <div class="eyebrow">03 / Storyboard studio</div>
+    <div class="eyebrow">02 / Storyboard studio</div>
     <h2>Generate a story plan</h2>
     <form id="story-form">
       <label for="prompt">Story idea</label>
@@ -82,6 +66,26 @@
     </form>
     <section id="output" class="result" aria-live="polite"></section>
   </section>
+
+  <section class="panel">
+    <div class="eyebrow">03 / Local motion comic studio</div>
+    <h2>Turn scenes into a video</h2>
+    <p class="muted">Everything in this studio runs in your browser. Add up to five images from your phone, then render a vertical motion-comic video with camera movement and scene captions. Your images are not uploaded to a server.</p>
+    <label for="comic-images">Choose up to 5 images from your phone</label>
+    <input id="comic-images" type="file" accept="image/*" multiple>
+    <div class="grid">
+      <div><label for="comic-format">Video format</label><select id="comic-format"><option value="portrait">9:16 · TikTok / Reels</option><option value="landscape">16:9 · YouTube</option></select></div>
+      <div><label for="comic-duration">Seconds per scene</label><select id="comic-duration"><option value="3">3 seconds</option><option value="4" selected>4 seconds</option><option value="5">5 seconds</option><option value="6">6 seconds</option></select></div>
+    </div>
+    <div class="actions">
+      <button id="comic-preview" type="button" class="secondary">Preview motion</button>
+      <button id="comic-render" type="button">Render video on this phone</button>
+    </div>
+    <canvas id="comic-canvas" width="720" height="1280" style="display:block;width:100%;max-width:360px;margin:18px auto 0;border-radius:14px;background:#09090d"></canvas>
+    <p id="comic-status" class="muted" aria-live="polite">Generate a storyboard above, then add images to bring its scenes to life.</p>
+    <a id="comic-download" hidden download="toonforge-motion-comic.webm" style="color:#d4bdff;font-weight:700">Download your video (WebM)</a>
+  </section>
+
 </main>
 <script>
 const $=selector=>document.querySelector(selector);
@@ -124,6 +128,81 @@ storyForm.addEventListener('submit',async event=>{
   finally{storyButton.disabled=false;storyButton.textContent='Generate storyboard'}
 });
 loadCharacters();
+
+const comicCanvas=$('#comic-canvas'),comicCtx=comicCanvas.getContext('2d');
+const comicStatus=$('#comic-status'),comicFiles=$('#comic-images');
+let comicStoryboard=null,comicSceneImages=[],comicAnimation=null;
+const originalStoryboardHandler=storyForm;
+const comicImageFor=index=>comicSceneImages[index]||null;
+function comicSize(){const landscape=$('#comic-format').value==='landscape';comicCanvas.width=landscape?1280:720;comicCanvas.height=landscape?720:1280;}
+function comicDraw(scene,index,progress=0){
+  const w=comicCanvas.width,h=comicCanvas.height,img=comicImageFor(index);
+  comicCtx.clearRect(0,0,w,h);comicCtx.fillStyle='#111018';comicCtx.fillRect(0,0,w,h);
+  if(img&&img.complete&&img.naturalWidth){
+    const scale=Math.max(w/img.width,h/img.height)*(1+progress*.13);
+    const dw=img.width*scale,dh=img.height*scale;
+    const drift=Math.sin(progress*Math.PI)*Math.min(w*.08,45);
+    comicCtx.drawImage(img,(w-dw)/2-drift,(h-dh)/2,dw,dh);
+    const shade=comicCtx.createLinearGradient(0,h*.45,0,h);
+    shade.addColorStop(0,'rgba(5,5,12,0)');shade.addColorStop(.35,'rgba(5,5,12,.55)');shade.addColorStop(1,'rgba(5,5,12,.94)');
+    comicCtx.fillStyle=shade;comicCtx.fillRect(0,0,w,h);
+  }else{
+    const g=comicCtx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#34214c');g.addColorStop(1,'#0c1828');comicCtx.fillStyle=g;comicCtx.fillRect(0,0,w,h);
+    for(let n=0;n<28;n++){comicCtx.beginPath();comicCtx.fillStyle='rgba(210,190,255,.13)';comicCtx.arc((n*137)%w,(n*239)%h,2+(n%4),0,Math.PI*2);comicCtx.fill();}
+    comicCtx.fillStyle='rgba(255,255,255,.08)';comicCtx.font='bold '+Math.round(w*.22)+'px system-ui';comicCtx.fillText(String(index+1).padStart(2,'0'),w*.08,h*.42);
+  }
+  const pad=w*.075;
+  comicCtx.fillStyle='#c9a7ff';comicCtx.font='700 '+Math.round(w*.025)+'px system-ui';comicCtx.fillText('TOONFORGE  /  SCENE '+String(index+1).padStart(2,'0'),pad,h*.78);
+  comicCtx.fillStyle='#fff';comicCtx.font='800 '+Math.round(w*.055)+'px system-ui';
+  const title=scene?.title||'Untitled scene';comicCtx.fillText(title.slice(0,34),pad,h*.825,w-pad*2);
+  comicCtx.fillStyle='rgba(255,255,255,.9)';comicCtx.font='500 '+Math.round(w*.032)+'px system-ui';
+  const words=(scene?.narration||'A new chapter begins.').split(/\s+/);let line='',lines=[],max=w-pad*2;
+  for(const word of words){const test=line?line+' '+word:word;if(comicCtx.measureText(test).width>max&&line){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);
+  lines.slice(0,3).forEach((value,i)=>comicCtx.fillText(value,pad,h*.87+i*w*.045,max));
+}
+function comicGetScenes(){return comicStoryboard?.scenes||[{title:'A new beginning',narration:'The story starts here.'}];}
+async function comicPreview(){
+  comicSize();const scenes=comicGetScenes();let index=0,started=performance.now();
+  if(comicAnimation)cancelAnimationFrame(comicAnimation);
+  const draw=now=>{const elapsed=(now-started)/1000,duration=Number($('#comic-duration').value),current=Math.floor(elapsed/duration)%scenes.length,progress=(elapsed%duration)/duration;comicDraw(scenes[current],current,progress);comicAnimation=requestAnimationFrame(draw);};
+  comicAnimation=requestAnimationFrame(draw);comicStatus.textContent='Preview running. Add images to replace the illustrated placeholders.';
+}
+$('#comic-preview').addEventListener('click',comicPreview);
+comicFiles.addEventListener('change',()=>{
+  comicSceneImages.forEach(img=>{if(img._url)URL.revokeObjectURL(img._url)});
+  comicSceneImages=[...comicFiles.files].slice(0,5).map(file=>{const img=new Image();img._url=URL.createObjectURL(file);img.src=img._url;return img;});
+  comicStatus.textContent=comicSceneImages.length+' local image(s) selected. Images stay on this device.';
+});
+const waitFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+$('#comic-render').addEventListener('click',async()=>{
+  const scenes=comicGetScenes(),duration=Number($('#comic-duration').value);
+  if(!window.MediaRecorder||!comicCanvas.captureStream){comicStatus.textContent='This browser does not support local video recording. Try Chrome on Android.';return;}
+  if(comicAnimation){cancelAnimationFrame(comicAnimation);comicAnimation=null;}
+  comicSize();comicDraw(scenes[0],0,0);
+  const stream=comicCanvas.captureStream(30);
+  const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
+  if(!mime){comicStatus.textContent='This browser does not support WebM export.';return;}
+  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3500000}),chunks=[];
+  recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+  const finished=new Promise(resolve=>recorder.onstop=resolve);
+  $('#comic-render').disabled=true;$('#comic-preview').disabled=true;$('#comic-download').hidden=true;
+  recorder.start();
+  try{
+    for(let i=0;i<scenes.length;i++){
+      const started=performance.now();
+      while(performance.now()-started<duration*1000){
+        const progress=Math.min(1,(performance.now()-started)/(duration*1000));
+        comicDraw(scenes[i],i,progress);
+        comicStatus.textContent='Rendering scene '+(i+1)+' of '+scenes.length+' on your phone…';
+        await waitFrame();
+      }
+    }
+  }finally{recorder.stop();await finished;stream.getTracks().forEach(track=>track.stop());$('#comic-render').disabled=false;$('#comic-preview').disabled=false;}
+  const blob=new Blob(chunks,{type:mime}),url=URL.createObjectURL(blob),link=$('#comic-download');
+  link.href=url;link.hidden=false;link.textContent='Download your video ('+Math.round(blob.size/1024/1024*10)/10+' MB, WebM)';
+  comicStatus.textContent='Done. Your motion comic was rendered locally on this device. No external AI service was used.';
+});
+
 
 const imageForm=$('#image-form'),imageOutput=$('#image-output'),imageButton=$('#image-submit');
 imageForm.addEventListener('submit',async event=>{
