@@ -10,7 +10,7 @@ from app.characters import create_character, delete_character, get_character, li
 from app.story import build_storyboard
 
 ROOT = Path(__file__).resolve().parent.parent
-app = FastAPI(title="ToonForge-AI", version="0.2.0", description="A starter workspace for short-form animated stories.")
+app = FastAPI(title="ToonForge-AI", version="0.3.0", description="A starter workspace for short-form animated stories.")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
@@ -18,6 +18,7 @@ class StoryRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=500)
     style: str = Field(default="3D cartoon", max_length=80)
     language: str = Field(default="en", max_length=8)
+    character_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class CharacterRequest(BaseModel):
@@ -36,13 +37,19 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "ToonForge-AI", "version": "0.2.0"}
+    return {"ok": True, "app": "ToonForge-AI", "version": "0.3.0"}
 
 
 @app.post("/api/storyboard")
 def storyboard(request: StoryRequest):
+    selected = []
+    for character_id in request.character_ids:
+        character = get_character(character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail=f"Character not found: {character_id}")
+        selected.append(character)
     try:
-        return build_storyboard(request.prompt, request.style, request.language)
+        return build_storyboard(request.prompt, request.style, request.language, selected)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
