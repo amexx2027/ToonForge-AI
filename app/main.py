@@ -87,3 +87,36 @@ def remove_character(character_id: str):
         raise HTTPException(status_code=404, detail="Character not found.")
     return Response(status_code=204)
 
+
+
+
+from app.seedance import SeedanceError, create_video_task, get_video_task
+from fastapi import status
+
+
+class VideoRequest(BaseModel):
+    prompt: str = Field(min_length=10, max_length=4000)
+    duration: int = Field(default=10, ge=4, le=30)
+    ratio: str = Field(default="9:16", pattern="^(9:16|16:9|1:1|3:4|4:3|21:9)$")
+    generate_audio: bool = True
+
+
+@app.post("/api/videos", status_code=status.HTTP_202_ACCEPTED)
+def create_video(request: VideoRequest):
+    try:
+        return create_video_task(
+            prompt=request.prompt,
+            duration=request.duration,
+            ratio=request.ratio,
+            generate_audio=request.generate_audio,
+        )
+    except SeedanceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/videos/{task_id}")
+def video_status(task_id: str):
+    try:
+        return get_video_task(task_id)
+    except SeedanceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
