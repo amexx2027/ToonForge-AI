@@ -204,33 +204,6 @@ $('#comic-render').addEventListener('click',async()=>{
 });
 
 
-const imageForm=$('#image-form'),imageOutput=$('#image-output'),imageButton=$('#image-submit');
-imageForm.addEventListener('submit',async event=>{
-  event.preventDefault();imageButton.disabled=true;imageButton.textContent='Submitting...';imageOutput.innerHTML='<p class="muted">Sending job to the free community queue...</p>';
-  try{
-    const response=await fetch('/api/images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:$('#image-prompt').value,width:Number($('#image-width').value),height:Number($('#image-height').value)})});
-    const job=await response.json();if(!response.ok)throw new Error(job.detail||'Could not start image generation.');
-    imageOutput.innerHTML='<p class="success">Job queued. ID: '+escapeHtml(job.job_id)+'</p><p class="muted">Queue position: '+escapeHtml(job.queue_position??'unknown')+'. Checking status automatically...</p>';
-    let finished=false;
-    for(let attempt=0;attempt<90;attempt++){
-      await new Promise(resolve=>setTimeout(resolve,5000));
-      const statusResponse=await fetch('/api/images/'+encodeURIComponent(job.job_id));const status=await statusResponse.json();
-      if(!statusResponse.ok)throw new Error(status.detail||'Could not check generation status.');
-      if(status.faulted)throw new Error('The generation failed on the AI Horde worker. Please try again.');
-      if(status.done){
-        finished=true;
-        const images=(status.images||[]).map(item=>item.image).filter(Boolean);
-        if(images.length){imageOutput.innerHTML=images.map(src=>'<img alt="AI-generated image" src="'+(src.startsWith('data:')?src:'data:image/webp;base64,'+src)+'" style="width:100%;max-width:640px;border-radius:14px;border:1px solid #383442">').join('');}
-        else imageOutput.innerHTML='<p class="error">Generation finished, but no image data was returned. Try another prompt.</p>';
-        break;
-      }
-      imageOutput.innerHTML='<p class="muted">Still waiting in the community queue. Queue position: '+escapeHtml(status.queue_position??'unknown')+'. Estimated wait: '+escapeHtml(status.wait_time??'unknown')+' seconds.</p>';
-    }
-    if(!finished)imageOutput.innerHTML+='<p class="muted">This job is taking longer than the automatic wait window. Your job ID is '+escapeHtml(job.job_id)+'. You can retry the status check later.</p>';
-  }catch(error){imageOutput.innerHTML='<p class="error">'+escapeHtml(error.message)+'</p>'}
-  finally{imageButton.disabled=false;imageButton.textContent='Generate free image'}
-});
-
 </script>
 </body>
 </html>
