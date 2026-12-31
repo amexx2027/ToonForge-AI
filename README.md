@@ -9,11 +9,11 @@ ToonForge-AI is a starter workspace for creating short-form animated story video
 - SQLite character library with create, list, edit and delete operations.
 - Reusable visual consistency prompts for saved characters.
 - Assign saved characters to a storyboard; their reference prompts are attached to every scene.
-- Five-scene vertical 9:16 storyboard preview.
+- Five-scene vertical 9:16 storyboard preview.\n- Free community-queue image generation through AI Horde, with job status polling.
 
-**Important:** this MVP stores character descriptions and attaches text references to scenes. It does not yet generate character images or videos, synthesize audio, or export MP4 files.
+**Current limitation:** AI Horde image generation is integrated, but character-reference image conditioning, video generation, audio synthesis and MP4 export are not implemented yet. AI Horde is a community service: availability and queue times depend on volunteer workers. Free access is not a guaranteed service-level agreement.
 
-## Run locally
+## AI Horde configuration\n\nThe image generator works with AI Horde's anonymous key by default. If you have an AI Horde account, you can optionally set `AI_HORDE_API_KEY` as an environment variable to use your own key. Never commit your key to GitHub.\n\n## Run locally
 
 Requires Python 3.10+.
 
@@ -30,7 +30,7 @@ The SQLite database is created automatically at `data/toonforge.db`.
 ## API
 
 - `GET /api/health`
-- `POST /api/storyboard` (optional `character_ids` list)
+- `POST /api/storyboard` (optional `character_ids` list)\n- `POST /api/images` (submit an AI Horde image job)\n- `GET /api/images/{job_id}` (check job status and retrieve completed image data)
 - `GET /api/characters`
 - `POST /api/characters`
 - `GET /api/characters/{character_id}`
