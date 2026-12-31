@@ -16,14 +16,16 @@
     .muted{color:#9995a5;font-size:13px}.result{margin-top:18px;display:grid;gap:12px}.scene,.character{padding:16px;border:1px solid #383442;border-radius:14px;background:#131219}
     .scene h3,.character h3{margin:0 0 8px}.scene p,.character p{color:#c7c3d0;line-height:1.5;margin:6px 0}.tag{display:inline-block;color:#d4bdff;font-size:12px;margin-bottom:8px}
     .error{color:#ff9b9b}.success{color:#b9efc8}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    .actions{display:flex;flex-wrap:wrap;gap:4px}@media(max-width:640px){.grid{grid-template-columns:1fr}main{padding:32px 16px}.panel{padding:18px}}
+    .actions{display:flex;flex-wrap:wrap;gap:4px}.choice{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #383442;border-radius:10px;background:#131219;margin:8px 0}
+    .choice input{width:auto;margin:0}.choice label{margin:0;cursor:pointer;flex:1}
+    @media(max-width:640px){.grid{grid-template-columns:1fr}main{padding:32px 16px}.panel{padding:18px}}
   </style>
 </head>
 <body>
 <main>
   <div class="eyebrow">Your short-form animation workshop</div>
   <h1>ToonForge<span style="color:#b48aff">.AI</span></h1>
-  <p class="sub">Build reusable character profiles and turn story ideas into structured vertical storyboards. Character profiles are saved locally in the app database and include a reusable visual consistency prompt.</p>
+  <p class="sub">Build reusable character profiles and attach them to storyboards. Selected character references are included in every scene prompt to help preserve their designs.</p>
 
   <section class="panel">
     <div class="eyebrow">01 / Character library</div>
@@ -56,6 +58,8 @@
       <textarea id="prompt" minlength="3" maxlength="500" required placeholder="A young inventor discovers a creature living inside an abandoned arcade machine..."></textarea>
       <label for="style">Visual style</label>
       <select id="style"><option>3D cartoon</option><option>Low-poly 3D</option><option>Anime-inspired</option><option>Stop-motion look</option></select>
+      <label>Assign saved characters</label>
+      <div id="character-choices" class="result"><p class="muted">Loading character library...</p></div>
       <button id="submit" type="submit">Generate storyboard</button>
       <p class="muted">Preview format: 9:16 · English narration · 5 scenes</p>
     </form>
@@ -66,10 +70,12 @@
 const $=selector=>document.querySelector(selector);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const characterForm=$('#character-form'),characterList=$('#character-list'),characterMessage=$('#character-message');
+let savedCharacters=[];
 async function loadCharacters(){
   try{
-    const response=await fetch('/api/characters');const data=await response.json();
-    characterList.innerHTML=data.characters.length?data.characters.map(character=>'<article class="character"><span class="tag">'+escapeHtml(character.species)+' · '+escapeHtml(character.age||'Age not set')+'</span><h3>'+escapeHtml(character.name)+'</h3><p><b>Appearance:</b> '+escapeHtml(character.appearance)+'</p><p><b>Outfit:</b> '+escapeHtml(character.outfit||'Not set')+'</p><p><b>Personality:</b> '+escapeHtml(character.personality||'Not set')+'</p><details><summary>Reusable visual prompt</summary><p>'+escapeHtml(character.visual_prompt)+'</p><button class="secondary" data-copy="'+escapeHtml(character.id)+'">Copy visual prompt</button></details><div class="actions"><button class="secondary" data-edit="'+escapeHtml(character.id)+'">Edit</button><button class="danger" data-delete="'+escapeHtml(character.id)+'">Delete</button></div></article>').join(''):'<p class="muted">No characters yet. Create your first character above.</p>';
+    const response=await fetch('/api/characters');const data=await response.json();savedCharacters=data.characters;
+    characterList.innerHTML=savedCharacters.length?savedCharacters.map(character=>'<article class="character"><span class="tag">'+escapeHtml(character.species)+' · '+escapeHtml(character.age||'Age not set')+'</span><h3>'+escapeHtml(character.name)+'</h3><p><b>Appearance:</b> '+escapeHtml(character.appearance)+'</p><p><b>Outfit:</b> '+escapeHtml(character.outfit||'Not set')+'</p><p><b>Personality:</b> '+escapeHtml(character.personality||'Not set')+'</p><details><summary>Reusable visual prompt</summary><p>'+escapeHtml(character.visual_prompt)+'</p><button class="secondary" data-copy="'+escapeHtml(character.id)+'">Copy visual prompt</button></details><div class="actions"><button class="secondary" data-edit="'+escapeHtml(character.id)+'">Edit</button><button class="danger" data-delete="'+escapeHtml(character.id)+'">Delete</button></div></article>').join(''):'<p class="muted">No characters yet. Create your first character above.</p>';
+    $('#character-choices').innerHTML=savedCharacters.length?savedCharacters.map(character=>'<div class="choice"><input type="checkbox" id="assign-'+escapeHtml(character.id)+'" value="'+escapeHtml(character.id)+'" name="assigned-character"><label for="assign-'+escapeHtml(character.id)+'">'+escapeHtml(character.name)+' <span class="muted">('+escapeHtml(character.species)+')</span></label></div>').join(''):'<p class="muted">Create a character above to assign it to your story.</p>';
   }catch(error){characterList.innerHTML='<p class="error">Could not load characters: '+escapeHtml(error.message)+'</p>'}
 }
 function resetCharacterForm(){characterForm.reset();$('#character-id').value='';$('#char-species').value='Human';$('#save-character').textContent='Save character';$('#cancel-edit').hidden=true}
@@ -84,17 +90,19 @@ characterForm.addEventListener('submit',async event=>{
 $('#cancel-edit').addEventListener('click',resetCharacterForm);
 characterList.addEventListener('click',async event=>{
   const editId=event.target.dataset.edit,deleteId=event.target.dataset.delete,copyId=event.target.dataset.copy;
-  if(copyId){const response=await fetch('/api/characters/'+copyId);const data=await response.json();try{await navigator.clipboard.writeText(data.visual_prompt);characterMessage.className='success';characterMessage.textContent='Visual prompt copied.'}catch{characterMessage.textContent=data.visual_prompt}return}
-  if(editId){const response=await fetch('/api/characters/'+editId);const data=await response.json();$('#character-id').value=data.id;$('#char-name').value=data.name;$('#char-age').value=data.age;$('#char-species').value=data.species;$('#char-appearance').value=data.appearance;$('#char-outfit').value=data.outfit;$('#char-personality').value=data.personality;$('#save-character').textContent='Update character';$('#cancel-edit').hidden=false;characterForm.scrollIntoView({behavior:'smooth'});return}
+  if(copyId){const character=savedCharacters.find(item=>item.id===copyId);if(character){try{await navigator.clipboard.writeText(character.visual_prompt);characterMessage.className='success';characterMessage.textContent='Visual prompt copied.'}catch{characterMessage.textContent=character.visual_prompt}}return}
+  if(editId){const data=savedCharacters.find(item=>item.id===editId);if(!data)return;$('#character-id').value=data.id;$('#char-name').value=data.name;$('#char-age').value=data.age;$('#char-species').value=data.species;$('#char-appearance').value=data.appearance;$('#char-outfit').value=data.outfit;$('#char-personality').value=data.personality;$('#save-character').textContent='Update character';$('#cancel-edit').hidden=false;characterForm.scrollIntoView({behavior:'smooth'});return}
   if(deleteId&&confirm('Delete this character profile?')){const response=await fetch('/api/characters/'+deleteId,{method:'DELETE'});if(response.ok){characterMessage.className='success';characterMessage.textContent='Character deleted.';await loadCharacters()}else{characterMessage.className='error';characterMessage.textContent='Could not delete character.'}}
 });
 const storyForm=$('#story-form'),storyButton=$('#submit'),output=$('#output');
 storyForm.addEventListener('submit',async event=>{
   event.preventDefault();storyButton.disabled=true;storyButton.textContent='Building story...';output.innerHTML='';
+  const character_ids=[...document.querySelectorAll('input[name="assigned-character"]:checked')].map(input=>input.value);
   try{
-    const response=await fetch('/api/storyboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:$('#prompt').value,style:$('#style').value,language:'en'})});
+    const response=await fetch('/api/storyboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:$('#prompt').value,style:$('#style').value,language:'en',character_ids})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail||'Could not generate storyboard.');
-    output.innerHTML='<div class="eyebrow">Storyboard preview · '+escapeHtml(data.format)+' · '+data.total_duration_seconds+' seconds</div><h2>'+escapeHtml(data.title)+'</h2>'+data.scenes.map(scene=>'<article class="scene"><span class="tag">SCENE '+scene.number+' · '+scene.duration_seconds+'s</span><h3>'+escapeHtml(scene.title)+'</h3><p><b>Visual:</b> '+escapeHtml(scene.visual)+'</p><p><b>Voice:</b> '+escapeHtml(scene.narration)+'</p><p><b>Sound:</b> '+escapeHtml(scene.sound)+'</p></article>').join('')+'<p class="muted">'+escapeHtml(data.note)+'</p>';
+    const cast=data.characters.length?'<p><b>Assigned cast:</b> '+data.characters.map(character=>escapeHtml(character.name)).join(', ')+'</p>':'<p class="muted">No saved characters assigned.</p>';
+    output.innerHTML='<div class="eyebrow">Storyboard preview · '+escapeHtml(data.format)+' · '+data.total_duration_seconds+' seconds</div><h2>'+escapeHtml(data.title)+'</h2>'+cast+data.scenes.map(scene=>'<article class="scene"><span class="tag">SCENE '+scene.number+' · '+scene.duration_seconds+'s</span><h3>'+escapeHtml(scene.title)+'</h3><p><b>Visual:</b> '+escapeHtml(scene.visual)+'</p><p><b>Voice:</b> '+escapeHtml(scene.narration)+'</p><p><b>Sound:</b> '+escapeHtml(scene.sound)+'</p><p><b>Character references:</b> '+(scene.characters.length?scene.characters.map(character=>escapeHtml(character.name)).join(', '):'None')+'</p></article>').join('')+'<p class="muted">'+escapeHtml(data.note)+'</p>';
   }catch(error){output.innerHTML='<p class="error">'+escapeHtml(error.message)+'</p>'}
   finally{storyButton.disabled=false;storyButton.textContent='Generate storyboard'}
 });
